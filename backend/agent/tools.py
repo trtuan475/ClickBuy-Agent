@@ -12,6 +12,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from typing import Callable
 
+from agent.guard import MAX_NAME_LEN, MAX_SHOP_LEN, defuse
 from agent.ranking import (PLAIN_ATTRS, brand_match, clean_brand, gender_conflict, is_patterned,
                            normalize_gender, score_products, title_genders, type_conflict)
 from agent.sizing import advise, size_summary, user_genders
@@ -164,18 +165,19 @@ def fmt_vnd(v: int | None) -> str | None:
     return f"{v:,.0f}đ".replace(",", ".") if v else None
 
 
-def product_brief(ref: str, p: dict) -> dict:
+def product_brief(ref: str, p: dict, sanitize: bool = True) -> dict:
     """Bản gọn gửi cho LLM: không có URL (thẻ sản phẩm do code hiển thị -> LLM không thể chép sai link),
-    bỏ trường rỗng để giảm token."""
+    bỏ trường rỗng để giảm token. Tên SP và tên shop là chữ của bên bán -> lọc câu giống lệnh trước khi đưa cho LLM."""
     hi = p.get("price_max")
+    shop = p.get("shop_name")
     out = {
         "ref": ref,
         "platform": p["platform"],
-        "name": p["name"],
+        "name": defuse(p["name"], MAX_NAME_LEN) if sanitize else p["name"],
         "price": (f"{fmt_vnd(p['price'])} – {fmt_vnd(hi)}" if hi and hi != p["price"] else fmt_vnd(p["price"])),
         "discount_pct": p.get("discount_pct"),
         "sold": p.get("sold"),
-        "shop": p.get("shop_name"),
+        "shop": (defuse(shop, MAX_SHOP_LEN) if sanitize else shop) if shop else None,
         "attributes_in_title": p.get("_matched"),
         "attributes_not_in_title": p.get("_unmatched"),
         "same_image": True if p.get("_same_image") else None,
@@ -192,6 +194,7 @@ class ToolBox:
         self.query_image_hashes: list[int] = []    # vân tay ảnh người dùng gửi ở lượt hiện tại (nếu có)
         self.user_texts: list[str] = []            # các câu người dùng đã gõ (để kiểm tra giới tính LLM điền)
         self.profile: dict = {}                    # số đo người dùng đã lưu (height_cm, weight_kg, gender), theo request
+        self.sanitize = True                       # lọc chữ của bên bán trước khi đưa cho LLM
         self._handlers: dict[str, Callable[..., dict]] = {
             "search_products": self.search_products,
             "compare_products": self.compare_products,
@@ -342,7 +345,7 @@ class ToolBox:
             **({"excluded_already_shown": n_excluded} if exclude_shown else {}),
             "candidates_checked": len(pool),
             "same_image_found": n_same,
-            "products": [product_brief(r, self.registry.by_ref[r]) for r in refs],
+            "products": [product_brief(r, self.registry.by_ref[r], self.sanitize) for r in refs],
             "note": ("Dữ liệu thời gian thực từ TikTok Shop, có lượt bán. Không có số sao/review. "
                      "Thuộc tính trong attributes_not_in_title (thường là màu) chưa ghi trong tên "
                      "sản phẩm, có thể nằm trong phân loại — người dùng cần kiểm tra tại link. "
@@ -376,14 +379,15 @@ class ToolBox:
         gender = normalize_gender(gender)
         if gender not in said:
             gender = next(iter(said)) if len(said) == 1 else None
-        return {"ref": ref.strip().strip("[]").upper(), "name": p["name"],
+        name = defuse(p["name"], MAX_NAME_LEN) if self.sanitize else p["name"]
+        return {"ref": ref.strip().strip("[]").upper(), "name": name,
                 "height_cm": int(height_cm), "weight_kg": int(weight_kg), "measurements_source": source,
                 **advise(p["name"], int(height_cm), int(weight_kg), gender)}
 
     def compare_products(self, refs: list[str]) -> dict:
         found = [r for r in refs if r in self.registry.by_ref]
         missing = [r for r in refs if r not in self.registry.by_ref]
-        out = {"products": [product_brief(r, self.registry.by_ref[r]) for r in found]}
+        out = {"products": [product_brief(r, self.registry.by_ref[r], self.sanitize) for r in found]}
         if missing:
             out["missing"] = missing
         return out
