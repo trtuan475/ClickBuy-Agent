@@ -11,7 +11,6 @@ import ProductDrawer from "@/components/ProductDrawer";
 import { formatVnd, type ProductCard as ProductCardT, type SearchQuery, type SizeAdvice } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useChat, type AssistantMsg } from "@/lib/chat";
-import { profileText, useProfile } from "@/lib/profile";
 
 const VIEW_KEY = "clickbuy.view";
 
@@ -53,7 +52,7 @@ export default function Chat({ id, fresh = false }: { id?: string; fresh?: boole
 
 function Conversation() {
   const router = useRouter();
-  const { messages, busy, newChat: reset, send, setDraft, requestFocus } = useChat();
+  const { messages, conversationId, busy, newChat: reset, send, setDraft, requestFocus } = useChat();
   const goHome = () => {
     reset();
     router.push("/");
@@ -66,6 +65,10 @@ function Conversation() {
   const [view, setView] = useState<"table" | "grid">("table");
   const [drawer, setDrawer] = useState<{ msgId: number; ref: string } | null>(null);
   const [highlight, setHighlight] = useState<string | null>(null);
+  // ảnh bảng size đã gửi theo mã SP (chỉ giữ trong phiên, ảnh không được lưu ở server)
+  const [charts, setCharts] = useState<Record<string, string>>({});
+  const [busyChart, setBusyChart] = useState<string | null>(null);
+  useEffect(() => setCharts({}), [conversationId]);
   const bottom = useRef<HTMLDivElement>(null);
   const lastAnswer = useRef<HTMLLIElement>(null);
 
@@ -228,12 +231,11 @@ function Conversation() {
             {latestSize && (
               <SizeCard
                 a={latestSize}
-                product={ownerOf(Number.MAX_SAFE_INTEGER, latestSize.ref)?.products.find((p) => p.ref === latestSize.ref)}
+                product={latestSize.ref ? ownerOf(Number.MAX_SAFE_INTEGER, latestSize.ref)?.products.find((p) => p.ref === latestSize.ref) : undefined}
                 onRef={(ref) => openRef(Number.MAX_SAFE_INTEGER, ref)}
               />
             )}
             {latestQuery && <QueryCard q={latestQuery} />}
-            <ProfileCard />
             <WatchSummary />
           </aside>
         </div>
@@ -253,6 +255,16 @@ function Conversation() {
             setDrawer(null);
             setDraft(t);
             requestFocus();
+          }}
+          size={[...assistants].reverse().find((m) => m.size?.ref === drawer.ref)?.size ?? null}
+          chart={charts[drawer.ref] ?? null}
+          busyChart={busyChart === drawer.ref}
+          onChart={async (image) => {
+            const ref = drawer.ref;
+            setCharts((s) => ({ ...s, [ref]: image }));
+            setBusyChart(ref);
+            await send(`Đây là bảng size của ${ref}, mình nên mặc size nào?`, image);
+            setBusyChart(null);
           }}
         />
       )}
@@ -342,18 +354,27 @@ function SizeCard({ a, product, onRef }: { a: SizeAdvice; product?: ProductCardT
   const rec = a.recommended_size;
   const alt = a.alternative_size;
   const altBigger = rec && alt && ORDER.includes(rec) && ORDER.includes(alt) ? ORDER.indexOf(alt) > ORDER.indexOf(rec) : null;
+  const fromShop = !!a.size_table?.length;
+  const ref = a.ref;
   return (
     <section aria-label="Tư vấn size" className="card flex flex-col gap-3 p-4">
       <div className="flex items-center justify-between">
         <h2 className="text-sm font-semibold">Tư vấn size</h2>
-        <button onClick={() => onRef(a.ref)} className="ref-badge h-[22px] min-w-7 text-xs" title={`Xem chi tiết ${a.ref}`}>
-          {a.ref}
-        </button>
+        {ref && (
+          <button onClick={() => onRef(ref)} className="ref-badge h-[22px] min-w-7 text-xs" title={`Xem chi tiết ${ref}`}>
+            {ref}
+          </button>
+        )}
       </div>
-      <button onClick={() => onRef(a.ref)} className="flex items-center gap-3.5 rounded-2xl bg-soft2 p-3 text-left hover:bg-soft" title={`Xem chi tiết ${a.ref}`}>
-        <Thumb p={product ?? { image_url: null, name: a.name }} className="h-[72px] w-[72px] shrink-0 rounded-xl" />
+      <button
+        onClick={() => ref && onRef(ref)}
+        disabled={!ref}
+        className="flex items-center gap-3.5 rounded-2xl bg-soft2 p-3 text-left enabled:hover:bg-soft"
+        title={ref ? `Xem chi tiết ${ref}` : undefined}
+      >
+        {(product || a.name) && <Thumb p={product ?? { image_url: null, name: a.name ?? "" }} className="h-[72px] w-[72px] shrink-0 rounded-xl" />}
         <span className="flex min-w-0 flex-col gap-1">
-          <span className="line-clamp-2 text-xs leading-snug text-muted">{a.name}</span>
+          {a.name && <span className="line-clamp-2 text-xs leading-snug text-muted">{a.name}</span>}
           {rec ? (
             <span className="flex flex-wrap items-center gap-2">
               <span className="text-[13px] text-muted">Nên chọn</span>
@@ -369,21 +390,42 @@ function SizeCard({ a, product, onRef }: { a: SizeAdvice; product?: ProductCardT
           )}
         </span>
       </button>
-      {!rec && (
+      {!rec && !fromShop && (
         <p className="text-[13px] leading-relaxed">
-          {a.needs_gender ? "Bảng size nam và nữ khác nhau, bạn trả lời ClickBuy để có gợi ý chính xác." : "Tên sản phẩm chưa đủ thông tin. Xem bảng size của shop tại link."}
+          {a.needs_gender ? "Bảng size nam và nữ khác nhau, bạn trả lời ClickBuy để có gợi ý chính xác." : "Tên sản phẩm chưa đủ thông tin. Gửi ảnh bảng size của shop để ClickBuy đọc giúp."}
         </p>
       )}
+      {fromShop && (
+        <div>
+          <h3 className="mb-1 text-[13px] font-semibold">Các size mặc thế nào</h3>
+          <table className="w-full text-[13px]">
+            <tbody>
+              {a.size_table!.map((r) => (
+                <tr key={r.size} className={`border-t border-soft ${r.verdict === "Đề xuất" ? "font-semibold" : ""}`}>
+                  <td className="w-12 py-2 align-top">{r.size}</td>
+                  <td className="py-2 align-top text-muted">
+                    {Object.entries(r.parts)
+                      .map(([k, v]) => `${k} ${v}`)
+                      .join(" · ")}
+                  </td>
+                  <td className={`py-2 pl-2 text-right align-top text-xs ${r.verdict === "Đề xuất" ? "text-primary" : r.verdict === "Không nên" ? "text-muted" : ""}`}>
+                    {r.verdict}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
       <div>
-        <Kv k="Chiều cao · cân nặng" v={`${a.height_cm} cm · ${a.weight_kg} kg`} />
+        {(a.height_cm || a.weight_kg) && (
+          <Kv k="Chiều cao · cân nặng" v={[a.height_cm && `${a.height_cm} cm`, a.weight_kg && `${a.weight_kg} kg`].filter(Boolean).join(" · ")} />
+        )}
         {a.chart_size_by_height && <Kv k="Theo chiều cao" v={a.chart_size_by_height} />}
         {a.chart_size_by_weight && <Kv k="Theo cân nặng" v={a.chart_size_by_weight} />}
-        <Kv k="Form (từ tên sản phẩm)" v={a.fit === "rộng" ? "Rộng, boxy" : a.fit === "ôm" ? "Ôm" : "Không ghi"} />
+        {!fromShop && <Kv k="Form (từ tên sản phẩm)" v={a.fit === "rộng" ? "Rộng, boxy" : a.fit === "ôm" ? "Ôm" : "Không ghi"} />}
+        {a.fit_pref && <Kv k="Bạn thích mặc" v={a.fit_pref[0].toUpperCase() + a.fit_pref.slice(1)} />}
       </div>
-      <p className="text-xs leading-relaxed text-muted">
-        {a.measurements_source === "saved" ? "Theo số đo bạn đã lưu và bảng size chung nam/nữ." : "Dựa trên bảng size chung nam/nữ."} Xem thêm bảng size của
-        shop tại link trước khi đặt.
-      </p>
     </section>
   );
 }
@@ -421,24 +463,6 @@ function QueryCard({ q }: { q: SearchQuery }) {
         ))}
       </div>
       <p className="text-xs text-muted">Muốn đổi điều kiện, cứ nhắn thêm ở ô Hỏi ClickBuy.</p>
-    </section>
-  );
-}
-
-function ProfileCard() {
-  const { profile, openEditor } = useProfile();
-  return (
-    <section aria-label="Số đo của bạn" className="card flex flex-col gap-2 p-4">
-      <div className="flex items-center justify-between">
-        <h2 className="text-sm font-semibold">Số đo của bạn</h2>
-        <button onClick={openEditor} className="text-[13px] font-semibold underline">
-          {profile ? "Sửa" : "Nhập"}
-        </button>
-      </div>
-      <p className="text-[13px]">{profileText(profile)}</p>
-      <p className="text-xs leading-relaxed text-muted">
-        {profile ? "Hỏi “mẫu này mặc size gì” là ClickBuy dùng luôn số đo này." : "Lưu chiều cao, cân nặng để hỏi size không phải nhập lại."}
-      </p>
     </section>
   );
 }

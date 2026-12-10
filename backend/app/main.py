@@ -43,7 +43,9 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name
 logging.getLogger("httpx").setLevel(logging.WARNING)
 
 TOOL_STATUS = {"search_products": "Đang tìm sản phẩm trên TikTok Shop…",
-               "compare_products": "Đang so sánh sản phẩm…"}
+               "compare_products": "Đang so sánh sản phẩm…",
+               "size_advice": "Đang tính size cho bạn…",
+               "size_from_chart": "Đang đọc bảng size của shop…"}
 
 
 def make_providers(db: Session) -> list:
@@ -116,12 +118,18 @@ class ProductCard(BaseModel):
     size_info: dict = {}     # thông tin size/kiểu dáng đọc từ TÊN sản phẩm (không phải bảng size của shop)
 
 
+class SizeRow(BaseModel):
+    size: str
+    parts: dict[str, str] = {}
+    verdict: str | None = None
+
+
 class SizeAdvice(BaseModel):
     """Phần tư vấn size gửi cho UI (lý do chi tiết chỉ để LLM viết câu trả lời)."""
-    ref: str
-    name: str
-    height_cm: int
-    weight_kg: int
+    ref: str | None = None
+    name: str | None = None
+    height_cm: int | None = None
+    weight_kg: int | None = None
     recommended_size: str | None = None
     alternative_size: str | None = None
     chart_size_by_height: str | None = None
@@ -129,6 +137,9 @@ class SizeAdvice(BaseModel):
     fit: str | None = None
     needs_gender: bool = False
     measurements_source: str | None = None   # "saved" = số đo đã lưu, "chat" = người dùng nêu trong câu hỏi
+    source: str | None = None                # bảng size của shop (ảnh) hay bảng size chung
+    size_table: list[SizeRow] = []           # các size mặc thế nào (chỉ khi có bảng size của shop)
+    fit_pref: str | None = None
 
 
 def size_payload(advice: dict) -> dict:
@@ -219,8 +230,10 @@ def _run_agent(req: ChatRequest, sessions: SessionStore, owner: Owner = Owner())
                 for e in chat.agent.run(req.message.strip(), image_url):
                     if e["type"] == "products":
                         turn["products"] = [to_card(p).model_dump() for p in e["products"]]
-                    elif e["type"] in ("query", "size"):
-                        turn[e["type"]] = e["query"] if e["type"] == "query" else size_payload(e["advice"])
+                    elif e["type"] == "query":
+                        turn["query"] = e["query"]
+                    elif e["type"] == "size":
+                        turn["size"] = size_payload(e["advice"])
                     elif e["type"] == "answer":
                         turn["reply"] = e["reply"]
                     yield e

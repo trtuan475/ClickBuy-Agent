@@ -80,11 +80,14 @@ def test_claim_profile_and_delete(api):
     assert c.post("/conversations/claim", headers={**auth, "X-Client-Id": cid}).status_code == 204
     assert [x["id"] for x in c.get("/conversations", headers=auth).json()] == [sid]    # máy khác, cùng tài khoản
 
-    assert c.get("/me/profile", headers=auth).json() == {"height_cm": None, "weight_kg": None, "gender": None}
-    body = {"height_cm": 170, "weight_kg": 60, "gender": "nữ"}
+    empty = {"height_cm": None, "weight_kg": None, "gender": None, "fit_pref": None, "chest_cm": None,
+             "waist_cm": None, "hip_cm": None}
+    assert c.get("/me/profile", headers=auth).json() == empty
+    body = {**empty, "height_cm": 170, "weight_kg": 60, "gender": "nữ", "fit_pref": "rộng", "chest_cm": 86}
     assert c.put("/me/profile", json=body, headers=auth).json() == body
     assert c.get("/me/profile", headers=auth).json() == body
     assert c.put("/me/profile", json={**body, "height_cm": 70}, headers=auth).status_code == 422
+    assert c.put("/me/profile", json={**body, "fit_pref": "chật"}, headers=auth).status_code == 422
     assert c.delete("/me/profile", headers=auth).status_code == 204
     assert c.get("/me/profile").status_code == 401
 

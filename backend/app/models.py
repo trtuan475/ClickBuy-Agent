@@ -123,6 +123,10 @@ class UserProfile(Base):
     height_cm: Mapped[int | None] = mapped_column(Integer)
     weight_kg: Mapped[int | None] = mapped_column(Integer)
     gender: Mapped[str | None] = mapped_column(String(10))            # "nam" | "nữ"
+    fit_pref: Mapped[str | None] = mapped_column(String(10))          # kiểu mặc ưa thích: "ôm" | "vừa" | "rộng"
+    chest_cm: Mapped[int | None] = mapped_column(Integer)             # số đo chi tiết, không bắt buộc
+    waist_cm: Mapped[int | None] = mapped_column(Integer)
+    hip_cm: Mapped[int | None] = mapped_column(Integer)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(),
                                                  onupdate=func.now())
 

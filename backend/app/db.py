@@ -18,3 +18,8 @@ def init_db() -> None:
     with engine.begin() as conn:
         conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
     Base.metadata.create_all(engine)
+    # create_all không thêm cột cho bảng đã có -> thêm tay các cột mới
+    with engine.begin() as conn:
+        for col, typ in (("fit_pref", "VARCHAR(10)"), ("chest_cm", "INTEGER"), ("waist_cm", "INTEGER"),
+                         ("hip_cm", "INTEGER")):
+            conn.execute(text(f"ALTER TABLE user_profiles ADD COLUMN IF NOT EXISTS {col} {typ}"))

@@ -47,10 +47,10 @@ export interface SearchQuery {
 
 /** Kết quả tool tư vấn size (ô "Tư vấn size"). */
 export interface SizeAdvice {
-  ref: string;
-  name: string;
-  height_cm: number;
-  weight_kg: number;
+  ref: string | null;
+  name: string | null;
+  height_cm: number | null;
+  weight_kg: number | null;
   recommended_size: string | null;
   alternative_size: string | null;
   chart_size_by_height: string | null;
@@ -58,6 +58,11 @@ export interface SizeAdvice {
   fit: string | null;
   needs_gender: boolean;
   measurements_source: "saved" | "chat" | null;
+  /** nguồn: bảng size của shop (ảnh người dùng gửi) hay bảng size chung */
+  source?: string | null;
+  /** các size mặc thế nào theo từng phần cơ thể (chỉ có khi đã gửi ảnh bảng size của shop) */
+  size_table?: { size: string; parts: Record<string, string>; verdict: string | null }[];
+  fit_pref?: string | null;
 }
 
 /** Số đo cá nhân để tư vấn size (lưu trên trình duyệt; đăng nhập thì lưu cả vào tài khoản). */
@@ -65,6 +70,10 @@ export interface Profile {
   height_cm?: number | null;
   weight_kg?: number | null;
   gender?: "nam" | "nữ" | null;
+  fit_pref?: "ôm" | "vừa" | "rộng" | null;
+  chest_cm?: number | null;
+  waist_cm?: number | null;
+  hip_cm?: number | null;
 }
 
 export interface ConversationSummary {

@@ -3,24 +3,9 @@
 import { useEffect, useState } from "react";
 import { ChevronLeftIcon, ChevronRightIcon, CloseIcon } from "@/components/Icons";
 import { soldText, Thumb } from "@/components/ProductCard";
+import SizeAssist from "@/components/SizeAssist";
 import WatchButton from "@/components/WatchButton";
-import { fetchProduct, formatDateTime, formatPrice, type ProductCard, type SizeInfo } from "@/lib/api";
-
-function fitText(s: SizeInfo): string {
-  return s.fit === "rộng" ? "Rộng (form rộng, boxy, oversize)" : s.fit === "ôm" ? "Ôm" : "Không ghi";
-}
-
-function sizeText(s: SizeInfo): string {
-  const parts: string[] = [];
-  if (s.weight_range) {
-    const { min, max } = s.weight_range;
-    parts.push(min && max ? `${min}–${max}kg` : max ? `dưới ${max}kg` : `trên ${min}kg`);
-  }
-  if (s.freesize) parts.push("Freesize");
-  if (s.sizes?.length) parts.push(s.sizes.join(", "));
-  if (s.bigsize) parts.push("có big size");
-  return parts.join(" · ") || "Không ghi";
-}
+import { fetchProduct, formatDateTime, formatPrice, type ProductCard, type SizeAdvice, type SizeInfo } from "@/lib/api";
 
 function genderText(s: SizeInfo): string {
   return s.for_gender === "unisex" ? "Nam, nữ (unisex)" : s.for_gender === "nam" ? "Nam" : s.for_gender === "nữ" ? "Nữ" : "Không ghi";
@@ -34,6 +19,10 @@ export default function ProductDrawer({
   onClose,
   onAsk,
   onDraft,
+  size,
+  chart,
+  busyChart,
+  onChart,
 }: {
   products: ProductCard[];
   current: string;
@@ -41,6 +30,13 @@ export default function ProductDrawer({
   onClose: () => void;
   onAsk: (text: string) => void;
   onDraft: (text: string) => void;
+  /** kết quả tư vấn size gần nhất của sản phẩm đang xem */
+  size: SizeAdvice | null;
+  /** ảnh bảng size đã gửi cho sản phẩm đang xem */
+  chart: string | null;
+  busyChart: boolean;
+  /** gửi ảnh bảng size mà không đóng khung chi tiết */
+  onChart: (image: string) => void;
 }) {
   const idx = Math.max(0, products.findIndex((p) => p.ref === current));
   const p = products[idx];
@@ -48,6 +44,7 @@ export default function ProductDrawer({
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (document.getElementById("profile-title")) return; // hộp thoại số đo đang mở đè lên -> phím thuộc về hộp thoại
       if (e.key === "Escape") onClose();
       if (e.key === "ArrowRight") onNavigate(products[(idx + 1) % products.length].ref);
       if (e.key === "ArrowLeft") onNavigate(products[(idx - 1 + products.length) % products.length].ref);
@@ -118,16 +115,15 @@ export default function ProductDrawer({
             <h3 className="mb-1 text-[13px] font-semibold">Thông tin</h3>
             <Row k="Shop" v={p.shop_name ?? "Không rõ"} />
             <Row k="Lượt bán" v={p.sold == null ? "Chưa có dữ liệu" : p.sold.toLocaleString("vi-VN")} />
+            <Row k="Giới tính" v={genderText(s)} />
             <Row k="Giá" v={formatPrice(p)} />
             <Row k="Giá cập nhật" v={updated ? formatDateTime(updated) : "…"} />
           </section>
 
-          <section>
-            <h3 className="mb-1 text-[13px] font-semibold">Đọc từ tên sản phẩm</h3>
-            <Row k="Form" v={fitText(s)} />
-            <Row k="Size ghi trong tên" v={sizeText(s)} />
-            <Row k="Dành cho" v={genderText(s)} />
-            <p className="mt-1.5 text-xs leading-relaxed text-muted">Màu, phân loại, bảng size và đánh giá của shop xem tại trang sản phẩm trên TikTok Shop.</p>
+
+          <section className="flex flex-col gap-2">
+            <h3 className="text-[13px] font-semibold">Tư vấn size</h3>
+            <SizeAssist refCode={p.ref} size={size} chart={chart} busy={busyChart} onSend={onChart} />
           </section>
 
           <section className="flex flex-col gap-2">

@@ -15,7 +15,8 @@ from typing import Callable
 from agent.guard import MAX_NAME_LEN, MAX_SHOP_LEN, defuse
 from agent.ranking import (PLAIN_ATTRS, brand_match, clean_brand, gender_conflict, is_patterned,
                            normalize_gender, score_products, title_genders, type_conflict)
-from agent.sizing import advise, size_summary, user_genders
+from agent.sizechart import clean_rows, evaluate
+from agent.sizing import SIZE_ORDER, advise, size_summary, user_genders
 from agent.visual import mark_same_image
 from providers.base import ProductSearchProvider, SearchQuery
 
@@ -111,6 +112,44 @@ TOOL_SPECS = [
             },
         },
     },
+    {
+        "type": "function",
+        "function": {
+            "name": "size_from_chart",
+            "description": ("Tư vấn size theo BẢNG SIZE CỦA SHOP mà người dùng chụp màn hình gửi lên. Đọc bảng trong ảnh "
+                            "thành các dòng (mỗi size 1 dòng, theo thứ tự trong bảng) rồi gọi tool này; code so với số đo "
+                            "người dùng và trả size đề xuất + bảng các size mặc thế nào. Bảng đã gửi trước đó được nhớ theo "
+                            "mã SP: hỏi lại thì chỉ cần ref, bỏ trống rows."),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "ref": {"type": "string", "description": "Mã SP của bảng size (vd 'P3'), bỏ trống nếu không rõ"},
+                    "chart_type": {"type": "string", "enum": ["body", "garment"],
+                                   "description": ("body: bảng ghi số đo NGƯỜI MẶC (chiều cao, cân nặng, vòng ngực/eo/mông của "
+                                                   "người). garment: bảng ghi số đo SẢN PHẨM (ngang ngực, ngang eo, dài áo...). Ảnh có CẢ "
+                                                   "bảng số đo sản phẩm và bảng cân nặng/chiều cao theo size -> garment, gộp "
+                                                   "weight_kg/height_cm vào cùng dòng của size đó")},
+                    "rows": {"type": "array", "maxItems": 12, "items": {"type": "object", "properties": {
+                        "size": {"type": "string", "description": "Tên size đúng như bảng: S, M, 27, 2XL..."},
+                        "height_cm": {"type": "array", "items": {"type": "number"}, "minItems": 1, "maxItems": 2}, "weight_kg": {"type": "array", "items": {"type": "number"}, "minItems": 1, "maxItems": 2},
+                        "chest_cm": {"type": "array", "items": {"type": "number"}, "minItems": 1, "maxItems": 2}, "waist_cm": {"type": "array", "items": {"type": "number"}, "minItems": 1, "maxItems": 2}, "hip_cm": {"type": "array", "items": {"type": "number"}, "minItems": 1, "maxItems": 2},
+                        "chest_width_cm": {"type": "array", "items": {"type": "number"}, "minItems": 1, "maxItems": 2}, "waist_width_cm": {"type": "array", "items": {"type": "number"}, "minItems": 1, "maxItems": 2}, "hip_width_cm": {"type": "array", "items": {"type": "number"}, "minItems": 1, "maxItems": 2},
+                        "length_cm": {"type": "array", "items": {"type": "number"}, "minItems": 1, "maxItems": 2}},
+                        "required": ["size"]},
+                        "description": ("Các dòng của bảng. Mỗi số đo là [min, max] hoặc [1 số]. Bảng chỉ ghi 1 phía: "
+                                        "'dưới 66' -> [0, 66]; 'trên 80' -> [80, 999]. body: height_cm, "
+                                        "weight_kg, chest_cm/waist_cm/hip_cm (vòng của người). garment: chest_width_cm/"
+                                        "waist_width_cm/hip_width_cm là số đo NGANG (đo phẳng) — bảng ghi vòng thì chia 2; "
+                                        "length_cm là dài. Chỉ ghi số thấy trong ảnh, không tự thêm")},
+                    "height_cm": {"type": "integer", "description": "Chỉ điền nếu người dùng nêu trong chat"},
+                    "weight_kg": {"type": "integer", "description": "Chỉ điền nếu người dùng nêu trong chat"},
+                    "chest_cm": {"type": "integer", "description": "Vòng ngực người dùng nêu trong chat (nếu có)"},
+                    "waist_cm": {"type": "integer", "description": "Vòng eo người dùng nêu trong chat (nếu có)"},
+                    "hip_cm": {"type": "integer", "description": "Vòng mông người dùng nêu trong chat (nếu có)"},
+                },
+            },
+        },
+    },
 ]
 
 
@@ -199,6 +238,7 @@ class ToolBox:
             "search_products": self.search_products,
             "compare_products": self.compare_products,
             "size_advice": self.size_advice,
+            "size_from_chart": self.size_from_chart,
         }
 
     def call(self, name: str, arguments: str | dict) -> dict:
@@ -360,6 +400,8 @@ class ToolBox:
         p = self.registry.by_ref.get(ref.strip().strip("[]").upper())
         if p is None:
             return {"error": f"Không có sản phẩm {ref} trong cuộc trò chuyện này"}
+        if p.get("_size_chart"):   # người dùng đã gửi bảng size của shop -> dùng bảng đó
+            return self.size_from_chart(ref, height_cm=height_cm, weight_kg=weight_kg)
         # số đo: người dùng nêu trong chat (LLM truyền vào) > số đo đã lưu trong hồ sơ
         saved = self.profile or {}
         source = "chat"
@@ -380,9 +422,73 @@ class ToolBox:
         if gender not in said:
             gender = next(iter(said)) if len(said) == 1 else None
         name = defuse(p["name"], MAX_NAME_LEN) if self.sanitize else p["name"]
-        return {"ref": ref.strip().strip("[]").upper(), "name": name,
-                "height_cm": int(height_cm), "weight_kg": int(weight_kg), "measurements_source": source,
-                **advise(p["name"], int(height_cm), int(weight_kg), gender)}
+        out = {"ref": ref.strip().strip("[]").upper(), "name": name,
+               "height_cm": int(height_cm), "weight_kg": int(weight_kg), "measurements_source": source,
+               "source": "Bảng size chung + thông tin trong tên sản phẩm",
+               **advise(p["name"], int(height_cm), int(weight_kg), gender)}
+        self._lean(out, saved.get("fit_pref"))
+        return out
+
+    @staticmethod
+    def _lean(out: dict, fit_pref: str | None) -> None:
+        """Bảng size chung cho 2 size (vd chiều cao ra L, cân nặng ra M): người dùng thích mặc rộng/ôm thì đổi size đề
+        xuất và size thay thế cho nhau khi cần."""
+        rec, alt = out.get("recommended_size"), out.get("alternative_size")
+        if not (rec in SIZE_ORDER and alt in SIZE_ORDER) or out.get("fit"):
+            return
+        want = ("up", "bạn thích mặc rộng") if fit_pref == "rộng" else \
+               ("down", "bạn thích mặc ôm") if fit_pref == "ôm" else None
+        if not want:
+            return
+        alt_bigger = SIZE_ORDER.index(alt) > SIZE_ORDER.index(rec)
+        if (want[0] == "up") == alt_bigger:
+            out["recommended_size"], out["alternative_size"] = alt, rec
+        out.setdefault("reasons", []).append({"text": f"Chọn {out['recommended_size']} vì {want[1]}.",
+                                              "source": "kiểu mặc bạn đã lưu"})
+
+    def _measurements(self, **given) -> tuple[dict, str]:
+        """Số đo người dùng nêu trong chat (model truyền vào) được ưu tiên, còn thiếu thì lấy từ số đo đã lưu."""
+        saved = self.profile or {}
+        out = {k: v for k, v in given.items() if v}
+        source = "chat" if out else "saved"
+        for k in ("height_cm", "weight_kg", "chest_cm", "waist_cm", "hip_cm"):
+            if not out.get(k) and saved.get(k):
+                out[k] = saved[k]
+        return out, source
+
+    def size_from_chart(self, ref: str | None = None, chart_type: str | None = None, rows: list | None = None,
+                        height_cm: int | None = None, weight_kg: int | None = None, chest_cm: int | None = None,
+                        waist_cm: int | None = None, hip_cm: int | None = None) -> dict:
+        key = (ref or "").strip().strip("[]").upper()
+        p = self.registry.by_ref.get(key) if key else None
+        if ref and p is None and not rows:
+            return {"error": f"Không có sản phẩm {ref} trong cuộc trò chuyện này"}
+        unknown_ref = bool(ref) and p is None      # có ảnh bảng size nhưng mã SP không khớp -> vẫn tính theo bảng
+        if unknown_ref:
+            key = ""
+        if rows:
+            ctype = chart_type if chart_type in ("body", "garment") else "body"
+            chart = {"type": ctype, "rows": clean_rows(rows, ctype)}
+            if not chart["rows"]:
+                return {"error": "Không đọc được dòng nào có số đo trong bảng size",
+                        "answer_rule": "Nói chưa đọc rõ bảng size, nhờ người dùng chụp rõ hơn (thấy đủ cột size và số đo)."}
+            if p is not None:
+                p["_size_chart"] = chart
+        elif p is not None and p.get("_size_chart"):
+            chart = p["_size_chart"]
+        else:
+            return {"error": "Chưa có bảng size", "answer_rule": "Nhờ người dùng chụp màn hình bảng size của shop gửi lên."}
+
+        user, source = self._measurements(height_cm=height_cm, weight_kg=weight_kg, chest_cm=chest_cm,
+                                          waist_cm=waist_cm, hip_cm=hip_cm)
+        result = evaluate([{k: tuple(v) if isinstance(v, list) else v for k, v in r.items()} for r in chart["rows"]],
+                          chart["type"], user, (self.profile or {}).get("fit_pref"))
+        name = (defuse(p["name"], MAX_NAME_LEN) if self.sanitize else p["name"]) if p else None
+        out = {"ref": key or None, "name": name, "height_cm": user.get("height_cm"), "weight_kg": user.get("weight_kg"),
+               "measurements_source": source, **result}
+        if unknown_ref:
+            out["note"] = f"Không thấy {ref} trong các sản phẩm đã tìm; tư vấn theo bảng size trong ảnh, không gắn với sản phẩm nào."
+        return out
 
     def compare_products(self, refs: list[str]) -> dict:
         found = [r for r in refs if r in self.registry.by_ref]

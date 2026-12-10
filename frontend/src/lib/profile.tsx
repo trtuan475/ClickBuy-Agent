@@ -1,9 +1,11 @@
 "use client";
 
-// Số đo cá nhân (chiều cao, cân nặng, giới tính) để tư vấn size không phải nhập lại.
-// - Luôn lưu trên trình duyệt (localStorage) và gửi kèm mỗi câu hỏi.
-// - Đã đăng nhập: lưu thêm vào tài khoản (GET/PUT/DELETE /me/profile) để dùng trên máy khác.
-//   Lúc đăng nhập: tài khoản đã có số đo -> dùng số đó; chưa có mà trình duyệt có -> đẩy lên tài khoản.
+// Số đo cá nhân (chiều cao, cân nặng, giới tính, kiểu mặc, vòng ngực/eo/mông) để tư vấn size không phải nhập lại.
+// - Đã đăng nhập: số đo lưu theo TÀI KHOẢN (GET/PUT/DELETE /me/profile), không ghi vào trình duyệt -> đăng xuất
+//   hoặc người khác đăng nhập trên cùng máy không thấy / không nhận nhầm số đo của bạn.
+// - Chưa đăng nhập: lưu tạm trên trình duyệt (localStorage). Lần đăng nhập sau, nếu tài khoản chưa có số đo thì
+//   chuyển số đo tạm này vào tài khoản rồi xoá khỏi trình duyệt.
+// Số đo đang dùng được gửi kèm mỗi câu hỏi.
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import ProfileDialog from "@/components/ProfileDialog";
@@ -32,13 +34,19 @@ export function hasMeasurements(p: Profile | null): p is Profile & { height_cm: 
 }
 
 export function profileText(p: Profile | null): string {
-  if (!p || (!p.height_cm && !p.weight_kg && !p.gender)) return "Chưa lưu";
-  const parts = [p.height_cm && `${p.height_cm} cm`, p.weight_kg && `${p.weight_kg} kg`, p.gender && (p.gender === "nam" ? "Nam" : "Nữ")];
+  if (isEmpty(p)) return "Chưa lưu";
+  p = p as Profile;
+  const parts = [
+    p.height_cm && `${p.height_cm} cm`,
+    p.weight_kg && `${p.weight_kg} kg`,
+    p.gender && (p.gender === "nam" ? "Nam" : "Nữ"),
+    p.fit_pref && `Thích mặc ${p.fit_pref}`,
+  ];
   return parts.filter(Boolean).join(" · ");
 }
 
 function isEmpty(p: Profile | null | undefined): boolean {
-  return !p || (!p.height_cm && !p.weight_kg && !p.gender);
+  return !p || !Object.values(p).some((v) => v !== null && v !== undefined && v !== "");
 }
 
 function readLocal(): Profile | null {
@@ -60,38 +68,50 @@ function writeLocal(p: Profile | null) {
 }
 
 export function ProfileProvider({ children }: { children: React.ReactNode }) {
-  const { token } = useAuth();
+  const { token, ready } = useAuth();
   const [profile, setProfile] = useState<Profile | null>(null);
   const [open, setOpen] = useState(false);
 
-  useEffect(() => setProfile(readLocal()), []);
-
-  // đăng nhập -> đồng bộ với tài khoản
+  // chưa đăng nhập -> số đo tạm trên trình duyệt; đăng nhập -> số đo của tài khoản
   useEffect(() => {
-    if (!token) return;
+    if (!ready) return;
+    if (!token) {
+      setProfile(readLocal());
+      return;
+    }
     let alive = true;
-    apiFetch<Profile>("/me/profile", { token })
-      .then(async (server) => {
-        if (!alive) return;
-        if (!isEmpty(server)) {
-          setProfile(server);
-          writeLocal(server);
-        } else {
-          const local = readLocal();
-          if (!isEmpty(local)) await apiFetch("/me/profile", { method: "PUT", token, body: local });
+    setProfile(null);
+    (async () => {
+      try {
+        let server = await apiFetch<Profile>("/me/profile", { token });
+        const local = readLocal();
+        if (isEmpty(server) && !isEmpty(local)) {
+          server = await apiFetch<Profile>("/me/profile", { method: "PUT", token, body: local });
         }
-      })
-      .catch(() => {});
+        if (!isEmpty(local)) writeLocal(null); // đã thuộc về tài khoản -> không để lại trên máy
+        if (alive) setProfile(isEmpty(server) ? null : server);
+      } catch {
+        /* lỗi mạng: để trống, người dùng nhập lại được */
+      }
+    })();
     return () => {
       alive = false;
     };
-  }, [token]);
+  }, [token, ready]);
 
   const save = useCallback(
     async (p: Profile) => {
-      const clean: Profile = { height_cm: p.height_cm || null, weight_kg: p.weight_kg || null, gender: p.gender || null };
+      const clean: Profile = {
+        height_cm: p.height_cm || null,
+        weight_kg: p.weight_kg || null,
+        gender: p.gender || null,
+        fit_pref: p.fit_pref || null,
+        chest_cm: p.chest_cm || null,
+        waist_cm: p.waist_cm || null,
+        hip_cm: p.hip_cm || null,
+      };
       if (token) await apiFetch("/me/profile", { method: "PUT", token, body: clean });
-      writeLocal(clean);
+      else writeLocal(clean);
       setProfile(isEmpty(clean) ? null : clean);
     },
     [token],
@@ -99,7 +119,7 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
 
   const clear = useCallback(async () => {
     if (token) await apiFetch("/me/profile", { method: "DELETE", token });
-    writeLocal(null);
+    else writeLocal(null);
     setProfile(null);
   }, [token]);
 
