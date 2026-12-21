@@ -47,7 +47,7 @@ export default function Watchlist() {
       <div className="mx-auto flex max-w-[1120px] flex-col gap-4">
         <div className="flex items-center gap-3">
           <div className="flex flex-1 flex-col gap-0.5">
-            <h1 className="text-[26px] font-semibold tracking-[-0.02em]">Theo dõi giá</h1>
+            <h1 className="font-display text-[32px] font-extrabold tracking-tight">Theo dõi giá</h1>
             <p className="text-[13px] text-muted">
               Giá cập nhật mỗi ngày. Khi chạm mức bạn đặt, ClickBuy gửi email tới {email ?? "bạn"}.
             </p>
@@ -102,7 +102,7 @@ export default function Watchlist() {
               ) : (
                 <table className="w-full border-collapse">
                   <thead>
-                    <tr className="bg-[#fafafa] text-left text-xs font-semibold text-muted">
+                    <tr className="bg-soft text-left text-xs font-semibold text-muted">
                       <th className="border-b border-line px-3 py-2">Sản phẩm</th>
                       <th className="w-32 border-b border-line px-3 py-2">Giá hiện tại</th>
                       <th className="w-32 border-b border-line px-3 py-2">Lúc theo dõi</th>
@@ -165,7 +165,7 @@ function Metric({ label, value }: { label: string; value: string }) {
   return (
     <div className="card flex flex-col gap-1 px-5 py-[18px]">
       <span className="text-xs font-medium text-muted">{label}</span>
-      <span className="text-[26px] font-semibold tracking-[-0.02em]">{value}</span>
+      <span className="font-display text-[32px] font-extrabold tracking-tight">{value}</span>
     </div>
   );
 }

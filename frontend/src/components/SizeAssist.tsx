@@ -15,9 +15,9 @@ const TIGHT = new Set(["hơi chật", "chật", "hơi ngắn", "ngắn"]);
 
 /** Rộng/dài: xanh dương · Chật/ngắn: đỏ · Vừa (và ôm vừa người): xanh lá. */
 export function fitColor(status: string): string {
-  if (LOOSE.has(status)) return "#2a5bd7";
-  if (TIGHT.has(status)) return "#d93025";
-  return "#1e8e3e";
+  if (LOOSE.has(status)) return "var(--loose)";
+  if (TIGHT.has(status)) return "var(--danger)";
+  return "var(--ok)";
 }
 
 function headline(parts: Record<string, string>): string {
@@ -37,12 +37,14 @@ export default function SizeAssist({
   size,
   chart,
   busy,
+  disabled,
   onSend,
 }: {
   refCode: string;
   size: SizeAdvice | null;
   chart: string | null;
   busy: boolean;
+  disabled: boolean;
   onSend: (image: string) => void;
 }) {
   const { profile, openEditor } = useProfile();
@@ -50,6 +52,7 @@ export default function SizeAssist({
   const [picked, setPicked] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [big, setBig] = useState(false);
+  const [preparing, setPreparing] = useState(false);
   const file = useRef<HTMLInputElement>(null);
 
   // kết quả mới -> chọn sẵn cỡ đề xuất
@@ -57,30 +60,34 @@ export default function SizeAssist({
 
   async function pick(f: File | undefined) {
     setError(null);
-    if (!f) return;
+    if (!f || busy || disabled || preparing) return;
+    setPreparing(true);
     try {
       onSend(await resizeImage(f));
     } catch (e) {
       setError(e instanceof Error ? e.message : "Không đọc được ảnh");
     } finally {
+      setPreparing(false);
       if (file.current) file.current.value = "";
     }
   }
 
   const who = [profile?.gender && cap(profile.gender), profile?.height_cm && `${profile.height_cm} cm`, profile?.weight_kg && `${profile.weight_kg} kg`].filter(Boolean);
   const row = table.find((r) => r.size === picked);
+  const basis = [size?.height_cm && `${size.height_cm} cm`, size?.weight_kg && `${size.weight_kg} kg`].filter(Boolean).join(" · ");
   // số đo đã đổi sau khi tính -> nhắc tính lại
   const stale =
-    !!size &&
+    size?.measurements_source === "saved" &&
     !!table.length &&
     ((profile?.height_cm ?? null) !== size.height_cm || (profile?.weight_kg ?? null) !== size.weight_kg || (profile?.fit_pref ?? null) !== (size.fit_pref ?? null));
 
   return (
-    <section aria-label="Tư vấn size" className="flex flex-col overflow-hidden rounded-2xl shadow-[inset_0_0_0_1px_var(--line2)]">
-      <div className="flex items-center gap-3 border-b border-line px-4 py-3">
+    <section aria-label="Tư vấn size" className="card flex flex-col">
+      <div className="flex items-center gap-3 rounded-t-[14px] border-b-2 border-ink bg-yellow px-4 py-3">
         <div className="flex-1 text-[13px] leading-relaxed">
-          {who.length ? <div>{who.join(", ")}</div> : <div className="text-muted">Chưa có số đo của bạn</div>}
-          <div className="text-muted">Sở thích về độ vừa vặn: {profile?.fit_pref ? { ôm: "Ôm sát", vừa: "Tiêu chuẩn", rộng: "Rộng" }[profile.fit_pref] : "Chưa chọn"}</div>
+          <h2 className="font-display text-xl font-extrabold">Tư vấn size</h2>
+          {who.length ? <div>{who.join(" · ")}</div> : <div>Chưa lưu số đo</div>}
+          <div>Sở thích về độ vừa vặn: {profile?.fit_pref ? { ôm: "Ôm sát", vừa: "Tiêu chuẩn", rộng: "Rộng" }[profile.fit_pref] : "Chưa chọn"}</div>
         </div>
         <button onClick={openEditor} className="btn btn-secondary min-h-9 rounded-full px-4 text-[13px] font-semibold">
           {who.length ? "Thay đổi" : "Nhập số đo"}
@@ -89,39 +96,41 @@ export default function SizeAssist({
 
       {table.length > 0 ? (
         <div className="flex flex-col">
-          <p className="px-4 pt-4 text-center text-[17px] font-semibold">{row ? headline(row.parts) : "Chọn một cỡ"}</p>
-          <div className="mt-3 px-2">
-            <div className="px-2 text-[11px] text-muted">Cỡ nên mặc: {size?.recommended_size ?? "chưa xác định"}</div>
-            <div role="tablist" aria-label="Các cỡ" className="flex overflow-x-auto">
+          {(size?.source || basis) && (
+            <p className="px-4 pt-3 text-xs text-muted">{[size?.source, basis].filter(Boolean).join(" · ")}</p>
+          )}
+          <p className="px-4 pb-3 pt-2 font-display text-[28px] font-black leading-tight">{row ? headline(row.parts) : "Chọn một cỡ"}</p>
+          <div className="px-4">
+            <div role="group" aria-label="Các cỡ" className="flex flex-wrap gap-2">
               {table.map((r) => (
                 <button
                   key={r.size}
-                  role="tab"
-                  aria-selected={r.size === picked}
+                  aria-pressed={r.size === picked}
+                  aria-label={`Cỡ ${r.size}${r.size === size?.recommended_size ? ", đề xuất" : ""}`}
                   onClick={() => setPicked(r.size)}
-                  className={`relative min-w-14 flex-1 border-b-2 py-2.5 text-[15px] ${r.size === picked ? "border-ink font-bold" : "border-transparent text-muted hover:text-ink"}`}
+                  className={`btn relative min-w-14 flex-1 !rounded-xl py-1 font-display !text-base ${r.size === picked ? "btn-ink" : ""}`}
                 >
                   {r.size}
-                  {r.size === size?.recommended_size && <span className="absolute right-2 top-2 h-1.5 w-1.5 rounded-full bg-primary" aria-label="cỡ nên mặc" />}
+                  {r.size === size?.recommended_size && <span aria-hidden className="absolute -right-1 -top-2 rotate-3 rounded-full border border-ink bg-primary px-1.5 text-[10px] leading-normal text-white">Đề xuất</span>}
                 </button>
               ))}
             </div>
           </div>
           {row && (
-            <>
+            <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-center gap-2 px-4 pt-2">
               <BodyFigure parts={row.parts} />
-              <div className="px-4 pb-2">
+              <div className="grid gap-2">
                 {Object.entries(row.parts).map(([k, v]) => (
-                  <div key={k} className="flex justify-between border-b border-soft py-3 text-[14px] last:border-0">
+                  <div key={k} className="flex flex-wrap items-center justify-between gap-1.5 rounded-lg border border-ink bg-bg px-2.5 py-2 text-[13px]">
                     <span>{k}</span>
-                    <span className="font-semibold" style={{ color: fitColor(v) }}>
+                    <span className="rounded-full px-2 py-0.5 font-semibold text-white" style={{ background: fitColor(v) }}>
                       {cap(v)}
                     </span>
                   </div>
                 ))}
-                {row.verdict && row.verdict !== "Đề xuất" && <p className="pb-1 text-xs text-muted">{row.verdict}</p>}
+                {row.verdict && row.verdict !== "Đề xuất" && <p className="text-xs text-muted">{row.verdict}</p>}
               </div>
-            </>
+            </div>
           )}
           {stale && <p className="mx-4 mb-3 rounded-xl bg-soft2 px-3 py-2 text-xs text-muted">Số đo đã thay đổi, gửi lại ảnh bảng size hoặc hỏi lại size {refCode} để tính lại.</p>}
         </div>
@@ -137,7 +146,7 @@ export default function SizeAssist({
       )}
 
       <div className="flex flex-col gap-2 p-4">
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3 rounded-xl border-2 border-dashed border-ink p-3">
           {chart ? (
             <button onClick={() => setBig((b) => !b)} title={big ? "Thu nhỏ ảnh" : "Xem ảnh bảng size đã gửi"} className="shrink-0">
               {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -150,9 +159,9 @@ export default function SizeAssist({
           )}
           <div className="flex-1 text-[13px]">
             <div className="font-medium">Ảnh bảng size</div>
-            <div className="text-xs text-muted">{busy ? "Đang đọc bảng size…" : chart ? "Đã gửi, bấm ảnh để xem lại" : "Chưa gửi"}</div>
+            <div className="text-xs text-muted">{busy ? "Đang đọc bảng size…" : preparing ? "Đang chuẩn bị ảnh…" : chart ? "Đã gửi, bấm ảnh để xem lại" : "Chưa gửi"}</div>
           </div>
-          <button onClick={() => file.current?.click()} disabled={busy} className="btn btn-secondary min-h-9 rounded-full px-3.5 text-[13px]">
+          <button onClick={() => file.current?.click()} disabled={disabled || busy || preparing} className="btn btn-secondary min-h-9 rounded-full px-3.5 text-[13px]">
             {chart ? "Gửi ảnh khác" : "Gửi ảnh bảng size"}
           </button>
         </div>

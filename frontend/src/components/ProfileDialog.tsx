@@ -30,12 +30,18 @@ export default function ProfileDialog({
   const [error, setError] = useState<string | null>(null);
   const first = useRef<HTMLInputElement>(null);
 
+  const dialog = useRef<HTMLDialogElement>(null);
+
   useEffect(() => {
+    const panel = dialog.current;
+    const trigger = document.activeElement;
+    panel?.showModal();
     first.current?.focus();
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+    return () => {
+      panel?.close();
+      if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus();
+    };
+  }, []);
 
   async function run(fn: () => Promise<void>) {
     setBusy(true);
@@ -65,16 +71,27 @@ export default function ProfileDialog({
   }
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-[rgba(26,26,26,0.35)] px-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="profile-title"
-        className="flex w-[440px] flex-col overflow-hidden rounded-3xl bg-white"
-        style={{ boxShadow: "0 0 0 1px var(--line2), 0 6px 20px rgba(0,0,0,0.07)" }}
-      >
-        <div className="flex items-center border-b border-line px-6 py-4">
-          <h2 id="profile-title" className="flex-1 text-lg font-semibold">
+    <dialog
+      ref={dialog}
+      aria-labelledby="profile-title"
+      className="card m-auto max-h-[calc(100dvh-2rem)] w-[440px] max-w-[calc(100%-2rem)] overflow-y-auto text-ink shadow-stamp backdrop:bg-[rgba(26,18,16,0.35)]"
+      onCancel={(event) => {
+        event.preventDefault();
+        if (!busy) onClose();
+      }}
+      onKeyDown={(event) => {
+        if (event.key !== "Tab") return;
+        const controls = [...event.currentTarget.querySelectorAll<HTMLElement>("button, input, select, textarea, a[href]")]
+          .filter((el) => el.tabIndex >= 0 && !el.matches(":disabled") && el.getClientRects().length > 0);
+        const edge = event.shiftKey ? controls[0] : controls[controls.length - 1];
+        if (document.activeElement === edge) {
+          event.preventDefault();
+          (event.shiftKey ? controls[controls.length - 1] : controls[0])?.focus();
+        }
+      }}
+    >
+        <div className="flex items-center rounded-t-[14px] border-b-2 border-ink bg-yellow px-6 py-4">
+          <h2 id="profile-title" className="flex-1 font-display text-xl font-extrabold">
             Thông tin của bạn
           </h2>
           <button onClick={onClose} aria-label="Đóng" className="-mr-2 flex h-9 w-9 items-center justify-center rounded-lg text-muted hover:bg-soft hover:text-ink">
@@ -195,13 +212,14 @@ export default function ProfileDialog({
             </button>
           </div>
           {profile && (
-            <button type="button" disabled={busy} onClick={() => run(onClear)} className="flex items-center gap-2 self-start text-[13px] underline hover:text-danger">
+            <button type="button" disabled={busy} onClick={() => {
+              if (window.confirm("Xoá số đo đã lưu? Bạn sẽ cần nhập lại số đo để được tư vấn size.")) void run(onClear);
+            }} className="flex items-center gap-2 self-start text-[13px] underline hover:text-danger">
               <TrashIcon size={16} />
-              Xoá dữ liệu của bạn
+              Xoá số đo đã lưu
             </button>
           )}
         </form>
-      </div>
-    </div>
+    </dialog>
   );
 }

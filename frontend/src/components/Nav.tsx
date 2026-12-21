@@ -2,14 +2,12 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { CameraIcon, CloseIcon, HomeIcon, PencilIcon, RulerIcon, TrendIcon } from "@/components/Icons";
+import { CameraIcon, CloseIcon, HomeIcon, LogoMark, PlusIcon, RulerIcon, TrendIcon } from "@/components/Icons";
 import { useAuth } from "@/lib/auth";
 import { useChat } from "@/lib/chat";
 import { profileText, useProfile } from "@/lib/profile";
 
-const item = "flex min-h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-[13px] text-ink";
-const on = `${item} bg-white font-semibold shadow-[0_1px_0_rgba(26,26,26,0.07)]`;
-const off = `${item} font-medium hover:bg-[#e3e3e3]`;
+const item = "side-link flex min-h-10 w-full items-center gap-2.5 rounded-[10px] border-2 border-transparent px-2.5 py-1.5 text-left text-sm font-medium";
 
 /** Menu trái: trang chủ, theo dõi giá, tìm bằng ảnh, số đo, danh sách cuộc trò chuyện đã lưu. */
 export default function Nav() {
@@ -37,7 +35,11 @@ export default function Nav() {
   }
 
   return (
-    <nav aria-label="Điều hướng chính" className="sticky top-14 flex h-[calc(100dvh-56px)] w-60 shrink-0 flex-col gap-0.5 overflow-y-auto bg-nav px-2 py-3">
+    <nav aria-label="Điều hướng chính" className="sticky top-0 flex h-dvh flex-col gap-1 overflow-y-auto border-r-2 border-ink bg-bg px-3.5 py-[18px]">
+      <button onClick={goHome} disabled={busy} aria-label="ClickBuy – Trang chủ" className="mb-4 flex items-center gap-2.5 px-1.5 text-left font-display text-[22px] font-black tracking-tight">
+        <span className="overflow-hidden rounded-[9px] border-2 border-ink"><LogoMark size={32} /></span>
+        ClickBuy
+      </button>
       <button
         onClick={() => {
           newChat();
@@ -45,21 +47,22 @@ export default function Nav() {
           requestFocus();
         }}
         disabled={busy}
-        className={inNew ? on : off}
+        aria-current={inNew ? "page" : undefined}
+        className="btn btn-yellow mb-3 min-h-11 w-full !whitespace-normal rounded-xl !px-2 text-left shadow-stamp-sm"
         title="Bắt đầu cuộc trò chuyện mới"
       >
-        <PencilIcon />
+        <PlusIcon />
         Cuộc trò chuyện mới
       </button>
-      <button onClick={goHome} disabled={busy} className={inHome ? on : off}>
+      <button onClick={goHome} disabled={busy} aria-current={inHome ? "page" : undefined} className={item}>
         <HomeIcon />
         Trang chủ
       </button>
-      <Link href="/watchlist" className={path === "/watchlist" ? on : off}>
+      <Link href="/watchlist" aria-current={path === "/watchlist" ? "page" : undefined} className={item}>
         <TrendIcon />
         <span className="flex-1">Theo dõi giá</span>
         {email && items && items.length > 0 && (
-          <span className="flex h-5 min-w-5 items-center justify-center rounded-md bg-[#e3e3e3] px-1.5 text-xs font-semibold">{items.length}</span>
+          <span className="flex h-5 min-w-5 items-center justify-center rounded-md bg-yellow text-ink px-1.5 text-xs font-semibold">{items.length}</span>
         )}
       </Link>
       <button
@@ -68,12 +71,12 @@ export default function Nav() {
           requestImage();
         }}
         disabled={busy}
-        className={off}
+        className={item}
       >
         <CameraIcon />
         Tìm bằng ảnh
       </button>
-      <button onClick={openEditor} className={off} title="Số đo để tư vấn size">
+      <button onClick={openEditor} className={item} title="Số đo để tư vấn size">
         <RulerIcon />
         <span className="flex min-w-0 flex-1 flex-col">
           <span>Số đo của bạn</span>
@@ -86,9 +89,10 @@ export default function Nav() {
         <p className="px-2.5 text-xs leading-relaxed text-muted">Các cuộc trò chuyện của bạn sẽ được lưu ở đây.</p>
       ) : (
         conversations.map((c) => (
-          <div key={c.id} className={`group flex items-center rounded-lg ${c.id === conversationId ? "bg-white shadow-[0_1px_0_rgba(26,26,26,0.07)]" : "hover:bg-[#e3e3e3]"}`}>
+          <div key={c.id} className={`group flex items-center rounded-lg ${c.id === conversationId ? "bg-white ring-1 ring-ink" : "hover:bg-white"}`}>
             <Link
               href={`/c/${c.id}`}
+              aria-current={c.id === conversationId ? "page" : undefined}
               aria-disabled={busy}
               onClick={(e) => busy && e.preventDefault()}
               title={c.title}
@@ -101,7 +105,7 @@ export default function Nav() {
               disabled={busy}
               aria-label={`Xoá cuộc trò chuyện ${c.title}`}
               title="Xoá"
-              className="mr-1 hidden h-6 w-6 shrink-0 items-center justify-center rounded-md text-muted hover:bg-white hover:text-danger group-hover:flex"
+              className="mr-1 hidden h-6 w-6 shrink-0 items-center justify-center rounded-md text-muted hover:bg-white hover:text-danger group-hover:flex group-focus-within:flex"
             >
               <CloseIcon size={14} />
             </button>
@@ -110,8 +114,8 @@ export default function Nav() {
       )}
 
       <div className="flex-1" />
-      <p className="mx-1 mt-2 rounded-[10px] bg-soft2 p-3 text-xs leading-relaxed text-muted">
-        Sản phẩm, giá và lượt bán lấy từ TikTok Shop, cập nhật mỗi ngày.
+      <p className="mt-2 border-t-2 border-dashed border-line2 px-1.5 pt-3 text-xs leading-relaxed text-muted">
+        Sản phẩm, giá và lượt bán từ TikTok Shop.
       </p>
     </nav>
   );

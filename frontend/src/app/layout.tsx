@@ -1,16 +1,9 @@
 import type { Metadata, Viewport } from "next";
-import { Inter } from "next/font/google";
 import "./globals.css";
 import AppShell from "@/components/AppShell";
 import { AuthProvider } from "@/lib/auth";
 import { ChatProvider } from "@/lib/chat";
 import { ProfileProvider } from "@/lib/profile";
-
-const font = Inter({
-  subsets: ["latin", "vietnamese"],
-  weight: ["400", "500", "600", "700"],
-  variable: "--font-sans",
-});
 
 export const metadata: Metadata = {
   title: "ClickBuy Agent",
@@ -24,7 +17,7 @@ export const viewport: Viewport = { width: 1280 };
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="vi">
-      <body className={`${font.variable} font-sans antialiased`}>
+      <body className="font-sans antialiased">
         <AuthProvider>
           <ProfileProvider>
             <ChatProvider>

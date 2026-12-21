@@ -1,14 +1,13 @@
 import Nav from "@/components/Nav";
 import TopBar from "@/components/TopBar";
 
-/** Khung trang: thanh trên tối màu + menu trái + nội dung. */
 export default function AppShell({ children }: { children: React.ReactNode }) {
   return (
-    <div className="flex min-h-dvh min-w-[1024px] flex-col">
-      <TopBar />
-      <div className="flex flex-1">
-        <Nav />
-        <div className="min-w-0 flex-1">{children}</div>
+    <div className="grid min-h-dvh grid-cols-[176px_minmax(0,1fr)] min-[1280px]:grid-cols-[232px_minmax(0,1fr)]">
+      <Nav />
+      <div className="min-w-0">
+        <TopBar />
+        {children}
       </div>
     </div>
   );

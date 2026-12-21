@@ -3,23 +3,16 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { BellIcon, HistoryIcon, LogoMark, SearchIcon, TrendIcon } from "@/components/Icons";
+import { BellIcon, HistoryIcon, SearchIcon, TrendIcon } from "@/components/Icons";
 import { useAuth } from "@/lib/auth";
 import { useChat } from "@/lib/chat";
 import { useProfile } from "@/lib/profile";
 
-/** Thanh trên: logo, ô tìm trong lịch sử + danh sách theo dõi (⌘K), tài khoản. */
 export default function TopBar() {
   return (
-    <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center gap-4 bg-top pl-4 pr-3 text-[#e3e3e3]">
-      <Link href="/" className="flex w-[228px] shrink-0 items-center gap-2.5 text-white">
-        <LogoMark size={30} />
-        <span className="text-[15px] font-bold tracking-tight">ClickBuy</span>
-      </Link>
-      <div className="flex flex-1 justify-center">
-        <GlobalSearch />
-      </div>
-      <div className="flex w-[228px] shrink-0 items-center justify-end gap-1.5">
+    <header className="sticky top-0 z-30 flex h-[64px] items-center justify-between gap-4 border-b-2 border-ink bg-bg px-7">
+      <GlobalSearch />
+      <div className="flex shrink-0 items-center gap-2">
         <Account />
       </div>
     </header>
@@ -66,9 +59,9 @@ function GlobalSearch() {
   }
 
   return (
-    <div ref={box} className="relative w-full max-w-[520px]">
-      <label className="flex h-9 items-center gap-2 rounded-[10px] border border-[#4a4a4a] bg-[#303030] px-2.5">
-        <SearchIcon size={16} className="text-[#b5b5b5]" />
+    <div ref={box} className="relative w-full max-w-[440px]">
+      <label className="flex h-10 items-center gap-2 rounded-full border-2 border-ink bg-white px-3.5 focus-within:shadow-stamp-sm">
+        <SearchIcon size={16} className="text-muted" />
         <span className="sr-only">Tìm trong lịch sử và danh sách theo dõi</span>
         <input
           ref={input}
@@ -81,9 +74,9 @@ function GlobalSearch() {
           onFocus={() => setOpen(true)}
           onKeyDown={(e) => e.key === "Escape" && (setOpen(false), input.current?.blur())}
           placeholder="Tìm trong lịch sử và danh sách theo dõi"
-          className="min-w-0 flex-1 bg-transparent text-[13px] text-white outline-none placeholder:text-[#b5b5b5]"
+          className="min-w-0 flex-1 bg-transparent text-[13px] text-ink outline-none focus-visible:outline-none placeholder:text-muted"
         />
-        <kbd className="rounded-md bg-[#4a4a4a] px-1.5 py-0.5 font-sans text-[11px] font-semibold text-[#e3e3e3]">⌘ K</kbd>
+        <kbd className="rounded-md border border-ink px-1.5 py-0.5 font-sans text-[11px] font-semibold text-ink">⌘ K</kbd>
       </label>
       {open && (
         <div className="card absolute left-0 right-0 top-11 z-40 max-h-[420px] overflow-y-auto p-2 text-ink">
@@ -136,26 +129,26 @@ function Account() {
   if (!ready) return null;
   if (!email) {
     return (
-      <button onClick={() => requireLogin()} className="btn bg-white text-top hover:bg-[#e3e3e3]">
+      <button onClick={() => requireLogin()} className="btn btn-secondary">
         Đăng nhập
       </button>
     );
   }
   return (
     <>
-      <Link href="/watchlist" aria-label="Theo dõi giá" title="Theo dõi giá" className="flex h-9 w-9 items-center justify-center rounded-lg text-[#e3e3e3] hover:bg-[#303030]">
+      <Link href="/watchlist" aria-label="Theo dõi giá" title="Theo dõi giá" className="btn btn-secondary w-9 !px-0">
         <BellIcon />
       </Link>
       <div ref={box} className="relative">
         <button
           onClick={() => setOpen((o) => !o)}
           aria-expanded={open}
-          className="flex h-9 items-center gap-2 rounded-[10px] bg-[#303030] pl-1 pr-2.5 hover:bg-[#3a3a3a]"
+          className="btn btn-secondary !pl-1 !pr-3"
         >
-          <span aria-hidden className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#e3e3e3] text-[13px] font-bold uppercase text-top">
+          <span aria-hidden className="flex h-7 w-7 items-center justify-center rounded-lg bg-yellow text-[13px] font-bold uppercase text-ink">
             {email[0]}
           </span>
-          <span className="text-[13px] font-semibold text-white">Tài khoản</span>
+          <span className="text-[13px] font-semibold text-ink">Tài khoản</span>
         </button>
         {open && (
           <div className="card absolute right-0 top-11 z-40 w-60 p-1.5 text-ink">

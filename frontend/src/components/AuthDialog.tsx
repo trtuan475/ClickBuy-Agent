@@ -52,8 +52,7 @@ export default function AuthDialog({
           role="dialog"
           aria-modal="true"
           aria-labelledby="auth-title"
-          className="flex w-[440px] flex-col gap-5 rounded-3xl bg-white p-9"
-          style={{ boxShadow: "0 0 0 1px var(--line2), 0 6px 20px rgba(0,0,0,0.07)" }}
+          className="card flex w-[440px] flex-col gap-5 p-9 shadow-stamp"
         >
           <div className="flex items-center gap-2.5">
             <LogoMark size={32} />
@@ -63,7 +62,7 @@ export default function AuthDialog({
             </button>
           </div>
           <div className="flex flex-col gap-1">
-            <h2 id="auth-title" className="text-[28px] font-semibold tracking-[-0.02em]">
+            <h2 id="auth-title" className="font-display text-[28px] font-extrabold tracking-[-0.02em]">
               {isLogin ? "Đăng nhập" : "Tạo tài khoản"}
             </h2>
             <p className="text-sm text-muted">{isLogin ? "để tiếp tục với danh sách theo dõi giá" : "để theo dõi giá và nhận email khi giảm"}</p>
